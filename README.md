@@ -6,6 +6,7 @@ This Ansible Role will deploy and install CyberArk Password Vault Web Access inc
 - Windows 2016 installed on the remote host
 - WinRM open on port 5986 (**not 5985**) on the remote host
 - Pywinrm is installed on the workstation running the playbook
+- The `ansible.windows` collection version 1.5.0 or higher on the machine running the playbook (the registration tasks use `ansible.windows.win_powershell` with `parameters:`)
 - The workstation running the playbook must have network connectivity to the remote host
 - The remote host must have Network connectivity to the CyberArk vault and the repository server
   - 443 port outbound
