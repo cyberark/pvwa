@@ -6,6 +6,7 @@ This Ansible Role will deploy and install CyberArk Password Vault Web Access inc
 - Windows 2016 installed on the remote host
 - WinRM open on port 5986 (**not 5985**) on the remote host
 - Pywinrm is installed on the workstation running the playbook
+- The `ansible.windows` collection version 1.5.0 or higher on the machine running the playbook (the registration tasks use `ansible.windows.win_powershell` with `parameters:`)
 - The workstation running the playbook must have network connectivity to the remote host
 - The remote host must have Network connectivity to the CyberArk vault and the repository server
   - 443 port outbound
@@ -43,6 +44,8 @@ pvwa_iis_app_folder               | yes          | **C:\inetpub\wwwroot\Password
 pvwa_app_name                     | yes          | **PasswordVault**                               | Web Application Name
 pvwa_installation_drive           | no           | **C:**                                          | Destination installation drive
 use_pvwa_register_script          | no           | false                                           | Whether to use cf scripts for registration
+pvwa_hostname                     | no           | **""**                                          | Hostname for the registered PVWA URL (script path only, see below)
+pvwa_domain                       | no           | **""**                                          | Domain for the registered PVWA URL (script path only, see below)
 
 ## Dependencies
 None
@@ -77,7 +80,33 @@ PVWA installation logs from the Temp folder and delete the cred files.
 To use this parameter correctly, you need to run all the steps without doing the registration, this will copy
 all the scripts onto the PVWA machine for usage. Then you run registration with this set to `true`.
 
+#### PVWA URL on the script path
 
+When `use_pvwa_register_script` is `true` (AWS only), the registered PVWA URL is controlled by
+`pvwa_hostname` and `pvwa_domain`, not by `pvwa_url`. The two URL mechanisms are independent and
+are never evaluated in the same run:
+
+| Variables set | Registered URL |
+|:---|:---|
+| neither | `https://pvwa/PasswordVault` (default, unchanged from previous behaviour) |
+| `pvwa_hostname` only | `https://<pvwa_hostname>/PasswordVault` |
+| both `pvwa_hostname` and `pvwa_domain` | `https://<pvwa_hostname>.<pvwa_domain>/PasswordVault` |
+| `pvwa_domain` only | `https://pvwa/PasswordVault` (domain alone is ignored) |
+
+`pvwa_url` applies only to the classic registration path (`use_pvwa_register_script: false`),
+where it defaults to `https://{{ ansible_host }}/PasswordVault` if not supplied.
+
+Example with a dynamic FQDN:
+
+```yaml
+- ansible.builtin.include_role:
+    name: pvwa
+  vars:
+    pvwa_registration: true
+    use_pvwa_register_script: true
+    pvwa_hostname: pvwa01
+    pvwa_domain: example.com
+```
 
 ## Example Playbook
 Below is an example of how you can incorporate this role into an Ansible playbook
