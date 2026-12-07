@@ -24,8 +24,8 @@
         - pvwa_registration_configure_instance
 
     - name: Create configure instance input json
-      ansible.windows.win_copy:
-        content: "{{ lookup('template', 'templates/ConfigureInstanceInput.json.j2') | to_nice_json }}"
+      ansible.windows.win_template:
+        src: ConfigureInstanceInput.json.j2
         dest: '{{ pvwa_installation_path }}\Env\ConfigureInstanceInput.json'
       when:
         - pvwa_registration_configure_instance
@@ -50,21 +50,28 @@
         - pvwa_registration_configure_instance
 
     - name: Create configure vault input json
-      ansible.windows.win_copy:
-        content: "{{ lookup('template', 'templates/ConfigureVaultInput.json.j2') | to_nice_json }}"
+      ansible.windows.win_template:
+        src: ConfigureVaultInput.json.j2
         dest: '{{ pvwa_installation_path }}\Env\ConfigureVaultInput.json'
       when:
         - pvwa_registration_configure_vault
 
+    # F-011 (POC-1585) - use win_powershell with parameters to avoid
+    # command injection via vault_password shell metacharacters.
     - name: Configure vault
-      ansible.windows.win_shell: |
-        $secure_vault_password_object = ConvertTo-SecureString '{{ vault_password }}' -AsPlainText -Force
-        .\PVWADeploy.ps1 -Action ConfigureVault `
-        -ParametersFile "{{ pvwa_installation_path }}\Env\ConfigureVaultInput.json" `
-        -configFilesPath "{{ pvwa_installation_path }}" `
-        -VaultSecurePassword $secure_vault_password_object
-      args:
-        chdir: "{{ pvwa_registrationtool_folder }}"
+      ansible.windows.win_powershell:
+        script: |
+          param($VaultPass, $RegToolFolder, $InstallPath)
+          Set-Location $RegToolFolder
+          $secure_vault_password_object = ConvertTo-SecureString $VaultPass -AsPlainText -Force
+          $Ansible.Result = .\PVWADeploy.ps1 -Action ConfigureVault `
+          -ParametersFile "$InstallPath\Env\ConfigureVaultInput.json" `
+          -configFilesPath $InstallPath `
+          -VaultSecurePassword $secure_vault_password_object *>&1 | Out-String
+        parameters:
+          VaultPass: "{{ vault_password }}"
+          RegToolFolder: "{{ pvwa_registrationtool_folder }}"
+          InstallPath: "{{ pvwa_installation_path }}"
       when:
         - pvwa_registration_configure_vault
       register: pvwa_deploy_output
@@ -75,25 +82,32 @@
         msg: >
           "failed to run PVWADeploy.ps1 ConfigureVault. Please refer to {{ pvwa_installation_path }}\\Env\\Log\\ConfigureVault.log for more information."
       when:
-        - (pvwa_deploy_output.stdout is defined) and (pvwa_deploy_output.stdout.find('Failed to run') != -1)
+        - (pvwa_deploy_output.result is defined) and (pvwa_deploy_output.result.find('Failed to run') != -1)
         - pvwa_registration_configure_vault
 
     - name: Create register instance input json
-      ansible.windows.win_copy:
-        content: "{{ lookup('template', 'templates/RegisterInstanceInput.json.j2') | to_nice_json }}"
+      ansible.windows.win_template:
+        src: RegisterInstanceInput.json.j2
         dest: '{{ pvwa_installation_path }}\Env\RegisterInstanceInput.json'
       when:
         - pvwa_registration_register_instance
 
+    # F-011 (POC-1585) - use win_powershell with parameters to avoid
+    # command injection via vault_password shell metacharacters.
     - name: Register instance
-      ansible.windows.win_shell: |
-        $secure_vault_password_object = ConvertTo-SecureString '{{ vault_password }}' -AsPlainText -Force
-        .\PVWADeploy.ps1 -Action RegisterInstance `
-        -ParametersFile "{{ pvwa_installation_path }}\Env\RegisterInstanceInput.json" `
-        -configFilesPath "{{ pvwa_installation_path }}" `
-        -VaultSecurePassword $secure_vault_password_object
-      args:
-        chdir: "{{ pvwa_registrationtool_folder }}"
+      ansible.windows.win_powershell:
+        script: |
+          param($VaultPass, $RegToolFolder, $InstallPath)
+          Set-Location $RegToolFolder
+          $secure_vault_password_object = ConvertTo-SecureString $VaultPass -AsPlainText -Force
+          $Ansible.Result = .\PVWADeploy.ps1 -Action RegisterInstance `
+          -ParametersFile "$InstallPath\Env\RegisterInstanceInput.json" `
+          -configFilesPath $InstallPath `
+          -VaultSecurePassword $secure_vault_password_object *>&1 | Out-String
+        parameters:
+          VaultPass: "{{ vault_password }}"
+          RegToolFolder: "{{ pvwa_registrationtool_folder }}"
+          InstallPath: "{{ pvwa_installation_path }}"
       when:
         - pvwa_registration_register_instance
       register: pvwa_deploy_output
@@ -111,7 +125,7 @@
         msg: >
           "failed to run PVWADeploy.ps1 RegisterInstance. Please refer to {{ pvwa_installation_path }}\\Env\\Log\\RegisterInstance.log for more information."
       when:
-        - (pvwa_deploy_output.stdout is defined) and (pvwa_deploy_output.stdout.find('Failed to run') != -1)
+        - (pvwa_deploy_output.result is defined) and (pvwa_deploy_output.result.find('Failed to run') != -1)
         - pvwa_registration_register_instance
 
     - name: Check that you can connect (GET) to pvwa and it returns a status 200
@@ -149,15 +163,34 @@
 # To use this you have to run all the steps (including pvwa_clean) without registration and then run only registration with the use_pvwa_register_script param
 - name: Registration Block - Modern
   block:
+    # F-011 (POC-1585) - use win_powershell with parameters to avoid
+    # command injection via vault_password shell metacharacters.
     - name: Register instance
-      ansible.windows.win_shell: |
-        $SecuredAdminPassword = ConvertTo-SecureString -AsPlainText '{{ vault_password }}' -Force
-        .\\PVWAComponentRegistration.ps1 -VaultIpAddress {{ vault_ip }} `
-        -VaultAdminUser {{ vault_username }} `
-        -VaultPort {{ vault_port }} `
-        -AdminPassword $SecuredAdminPassword
-      args:
-        chdir: C:\CyberArk\Deployment\
+      ansible.windows.win_powershell:
+        script: |
+          param($VaultPass, $VaultIp, $VaultUser, $VaultPort, $PVWAHostname, $PVWADomain)
+          Set-Location 'C:\CyberArk\Deployment\'
+          $SecuredAdminPassword = ConvertTo-SecureString -AsPlainText $VaultPass -Force
+          $regArgs = @{
+              VaultIpAddress = $VaultIp
+              VaultAdminUser = $VaultUser
+              VaultPort      = $VaultPort
+              AdminPassword  = $SecuredAdminPassword
+          }
+          if ($PVWAHostname) { $regArgs.PVWAHostname = $PVWAHostname }
+          if ($PVWADomain) { $regArgs.PVWADomain = $PVWADomain }
+          $LASTEXITCODE = 0
+          .\PVWAComponentRegistration.ps1 @regArgs
+          # win_shell failed the task on this script's exit code; win_powershell does not, so keep that.
+          if ($LASTEXITCODE) { throw "PVWAComponentRegistration.ps1 exited with code $LASTEXITCODE" }
+        parameters:
+          VaultPass: "{{ vault_password }}"
+          VaultIp: "{{ vault_ip }}"
+          VaultUser: "{{ vault_username }}"
+          VaultPort: "{{ vault_port }}"
+          PVWAHostname: "{{ pvwa_hostname | default('') }}"
+          PVWADomain: "{{ pvwa_domain | default('') }}"
       when:
         - use_pvwa_register_script
         - platform == 'aws'
+      no_log: true

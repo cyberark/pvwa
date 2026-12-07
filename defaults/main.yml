@@ -45,8 +45,17 @@ accept_eula: "No"
 
 vault_username: "administrator"
 vault_port: 1858
+vault_communication_protocol: "Casos"  # Casos | TLS, required by ConfigureInstance.exe
 log_path_dest: "{{ playbook_dir | dirname }}/logs/pvwa"
 
 # For aws registration when using the role as part of an ansible workflow.
 # This will call the registration scripts that are used with cloud formation outside of that context
 use_pvwa_register_script: false
+
+# Optional FQDN components used for the registered PVWA URL when use_pvwa_register_script is true.
+# When both are set the URL becomes https://<pvwa_hostname>.<pvwa_domain>/PasswordVault
+# When only pvwa_hostname is set the URL becomes https://<pvwa_hostname>/PasswordVault
+# When both are empty the script keeps its built-in https://pvwa/PasswordVault
+# Note: pvwa_url applies only when use_pvwa_register_script is false (classic registration path)
+pvwa_hostname: ""
+pvwa_domain: ""
