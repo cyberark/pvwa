@@ -45,4 +45,5 @@ accept_eula: "No"
 
 vault_username: "administrator"
 vault_port: 1858
+vault_communication_protocol: "Casos"  # Casos | TLS, required by ConfigureInstance.exe
 log_path_dest: "{{ playbook_dir | dirname }}/logs/pvwa"

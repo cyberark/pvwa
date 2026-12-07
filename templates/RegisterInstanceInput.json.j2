@@ -1,6 +1,6 @@
 {
- "configDirPath": "{{ pvwa_installation_path }}",
- "vaultAdminUsername": "{{ vault_username }}",
- "pvwaURL": "{{ pvwa_url }}",
- "websiteDirPath": "{{ pvwa_iis_app_folder }}"
+ "configDirPath": {{ pvwa_installation_path | to_json }},
+ "vaultAdminUsername": {{ vault_username | to_json }},
+ "pvwaURL": {{ pvwa_url | to_json }},
+ "websiteDirPath": {{ pvwa_iis_app_folder | to_json }}
 }
